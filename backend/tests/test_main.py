@@ -37,8 +37,18 @@ def test_get_lessons():
 
     assert isinstance(lessons, list)
     assert len(lessons) == 2
-    assert lessons[0]["title"] == "Solar System"
-    assert lessons[1]["title"] == "Human Heart"
+
+    lessons_by_id = {lesson["id"]: lesson for lesson in lessons}
+
+    assert lessons_by_id[1]["title"] == "Animal Cell"
+    assert lessons_by_id[1]["quiz_id"] == "animal-cell"
+    assert lessons_by_id[2]["title"] == "Plant Cell"
+    assert lessons_by_id[2]["quiz_id"] == "plant-cell"
+
+    for lesson in lessons:
+        quiz_response = client.get(f"/quizzes/{lesson['quiz_id']}")
+        assert quiz_response.status_code == 200
+        assert quiz_response.json()["id"] == lesson["quiz_id"]
 
 
 # Test an endpoint that does not exist

@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Button, Platform, ScrollView, Text, View } from 'react-native';
 
-const QUIZ_URL = 'http://127.0.0.1:8000/quizzes/animal-cell';
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:8000'
+).replace(/\/+$/, '');
+
+type Lesson = {
+  id: number;
+  title: string;
+  subject: string;
+  quiz_id: string;
+};
 
 type Quiz = {
   id: string;
@@ -27,6 +36,91 @@ type QuizResult = {
 };
 
 export default function QuizScreen() {
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadLessons() {
+      try {
+        const response = await fetch(`${API_URL}/lessons/`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Lessons request failed (HTTP ${response.status}).`);
+        }
+
+        const data: Lesson[] = await response.json();
+        setLessons(data);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+
+        setError(
+          cause instanceof Error ? cause.message : 'Could not load lessons.'
+        );
+      }
+    }
+
+    void loadLessons();
+
+    return () => controller.abort();
+  }, []);
+
+  if (selectedLesson) {
+    return (
+      <View style={{ flex: 1 }}>
+        <View
+          style={{
+            paddingHorizontal: 24,
+            paddingTop: Platform.OS === 'web' ? 88 : 24,
+          }}>
+          <Button
+            title="Back to lessons"
+            onPress={() => setSelectedLesson(null)}
+          />
+        </View>
+
+        <LessonQuiz
+          key={selectedLesson.id}
+          quizId={selectedLesson.quiz_id}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        padding: 24,
+        paddingTop: Platform.OS === 'web' ? 88 : 24,
+        gap: 16,
+      }}>
+      <Text style={{ fontSize: 24, fontWeight: 'bold' }}>
+        Choose a lesson quiz
+      </Text>
+
+      {error ? (
+        <Text>{error}</Text>
+      ) : lessons.length === 0 ? (
+        <Text>Loading lessons…</Text>
+      ) : (
+        lessons.map((lesson) => (
+          <Button
+            key={lesson.id}
+            title={`${lesson.title} — Take quiz`}
+            onPress={() => setSelectedLesson(lesson)}
+          />
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+function LessonQuiz({ quizId }: { quizId: string }) {
+  const QUIZ_URL = `${API_URL}/quizzes/${encodeURIComponent(quizId)}`;
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [result, setResult] = useState<QuizResult | null>(null);
@@ -51,7 +145,7 @@ export default function QuizScreen() {
     }
 
     void loadQuiz();
-  }, []);
+   }, [QUIZ_URL]);
 
   const allAnswered = quiz?.questions.every(({ id }) => Boolean(answers[id])) ?? false;
 
