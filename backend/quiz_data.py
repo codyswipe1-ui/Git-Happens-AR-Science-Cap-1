@@ -41,3 +41,45 @@ QUIZZES = {
         ]
     }
 }
+
+QUIZZES["plant-cell"] = {
+    "title": "Plant Cell Quiz",
+    "questions": [
+        {
+            "id": 1,
+            "question": "Which organelle carries out photosynthesis?",
+            "choices": {
+                "A": "Nucleus",
+                "B": "Chloroplast",
+                "C": "Mitochondrion",
+                "D": "Ribosome"
+            },
+            "correct_answer": "B",
+            "explanation": "Chloroplasts use light energy to make sugars through photosynthesis."
+        },
+        {
+            "id": 2,
+            "question": "Which structure provides rigid support outside the plant cell membrane?",
+            "choices": {
+                "A": "Cell wall",
+                "B": "Nucleus",
+                "C": "Cytoplasm",
+                "D": "Golgi apparatus"
+            },
+            "correct_answer": "A",
+            "explanation": "The cell wall provides structural support and helps maintain the cell's shape."
+        },
+        {
+            "id": 3,
+            "question": "Which structure stores water and helps maintain turgor pressure?",
+            "choices": {
+                "A": "Ribosome",
+                "B": "Chloroplast",
+                "C": "Large central vacuole",
+                "D": "Cell wall"
+            },
+            "correct_answer": "C",
+            "explanation": "The large central vacuole stores water and helps maintain pressure against the cell wall."
+        }
+    ]
+}
