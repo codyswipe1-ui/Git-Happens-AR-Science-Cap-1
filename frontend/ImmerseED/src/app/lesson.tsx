@@ -1,20 +1,29 @@
-// Lesson screen: walks through one cell, one part at a time (Back / Next part).
+// Lesson screen: tells the story of one cell (Back / Next).
+// Intro (with a list of the parts) → each part up close → wrap-up.
 // Opened from Home with /lesson?id=2. Matches the "Lesson" screen in the UI design.
 import { SymbolView } from 'expo-symbols';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getCellModel, getLesson } from '@/api';
-import { CellModel, Lesson } from '@/api/types';
+import { CellModel, Lesson, LessonStep } from '@/api/types';
 import CellViewer from '@/components/cell-viewer';
 import { colors, fonts, radius, size, space } from '@/constants/design';
 
-// Leave the lesson: go back if we can, otherwise go Home.
+// The small grey line above the title, e.g. "Introduction" or "Part 2 of 6".
+function stepLabel(steps: LessonStep[], i: number) {
+  const kind = steps[i].kind ?? 'part';
+  if (kind === 'intro') return 'Introduction';
+  if (kind === 'recap') return 'Wrap-up';
+  const parts = steps.filter((s) => (s.kind ?? 'part') === 'part');
+  return `Part ${parts.indexOf(steps[i]) + 1} of ${parts.length}`;
+}
+
+// Leaving the lesson (finished or closed early) always goes to the dashboard.
 function close() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/dashboard');
+  router.navigate('/dashboard');
 }
 
 export default function LessonScreen() {
@@ -22,7 +31,11 @@ export default function LessonScreen() {
   const [lesson, setLesson] = useState<Lesson | undefined>();
   const [model, setModel] = useState<CellModel | undefined>();
   const [loading, setLoading] = useState(true);
-  const [step, setStep] = useState(0); // which part we're on, counting from 0
+  const [step, setStep] = useState(0); // which step we're on, counting from 0
+  const card = useRef<ScrollView>(null);
+
+  // Each new step starts reading from the top.
+  useEffect(() => card.current?.scrollTo({ y: 0, animated: false }), [step]);
 
   useEffect(() => {
     setLoading(true);
@@ -61,6 +74,8 @@ export default function LessonScreen() {
   }
 
   const current = steps[step];
+  // The parts this lesson covers, listed on the intro.
+  const partSteps = steps.filter((s) => (s.kind ?? 'part') === 'part');
   const isFirst = step === 0;
   const isLast = step === steps.length - 1;
 
@@ -83,7 +98,7 @@ export default function LessonScreen() {
               accessibilityValue={{ min: 1, max: steps.length, now: step + 1 }}>
               {steps.map((s, i) => (
                 <View
-                  key={s.part}
+                  key={i}
                   style={[
                     styles.segment,
                     { backgroundColor: i < step ? colors.ink : i === step ? colors.progress : 'rgba(21,21,26,0.14)' },
@@ -94,7 +109,7 @@ export default function LessonScreen() {
           </View>
         </View>
 
-        {/* The 3D cell, with this step's part circled */}
+        {/* The 3D cell. The part this step is about pulses. */}
         <View style={styles.stage}>
           {model?.modelUrl ? (
             <CellViewer model={model.modelUrl} meshes={current.meshes} label={current.part} hint={false} />
@@ -102,14 +117,47 @@ export default function LessonScreen() {
         </View>
 
         {/* The explanation for this part */}
-        <ScrollView style={styles.card} contentContainerStyle={styles.cardContent}>
-          <Text style={styles.count}>
-            Part {step + 1} of {steps.length}
-          </Text>
+        <ScrollView ref={card} style={styles.card} contentContainerStyle={styles.cardContent}>
+          <Text style={styles.count}>{stepLabel(steps, step)}</Text>
           <Text style={styles.title} accessibilityRole="header">
             {current.title}
           </Text>
-          <Text style={styles.body}>{current.body}</Text>
+          {current.nickname ? <Text style={styles.nickname}>{current.nickname}</Text> : null}
+
+          {/* Short paragraphs, spaced apart */}
+          <View style={styles.paragraphs}>
+            {current.body.split(/\n\s*\n/).map((para, i) => (
+              <Text key={i} style={styles.body}>
+                {para}
+              </Text>
+            ))}
+          </View>
+
+          {/* Intro: the parts we're about to explore, in order */}
+          {current.kind === 'intro' ? (
+            <View style={styles.partList}>
+              <Text style={styles.partListLabel}>What you’ll explore</Text>
+              {partSteps.map((p, i) => (
+                <View key={p.part} style={styles.partRow}>
+                  <Text style={styles.partNum}>{i + 1}</Text>
+                  <Text style={styles.partName}>{p.part}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {current.lookFor ? (
+            <View style={styles.lookFor}>
+              <Text style={styles.lookForLabel}>Look for</Text>
+              <Text style={styles.lookForText}>{current.lookFor}</Text>
+            </View>
+          ) : null}
+          {current.funFact ? (
+            <View style={styles.fact}>
+              <Text style={styles.factLabel}>Did you know?</Text>
+              <Text style={styles.factText}>{current.funFact}</Text>
+            </View>
+          ) : null}
           <Pressable
             onPress={() => router.push({ pathname: '/model', params: { id: String(lesson.modelId) } })}
             accessibilityRole="button"
@@ -133,7 +181,7 @@ export default function LessonScreen() {
             onPress={() => (isLast ? close() : setStep(step + 1))}
             accessibilityRole="button"
             style={({ pressed }) => [styles.next, pressed && styles.pressed]}>
-            <Text style={styles.nextText}>{isLast ? 'Finish lesson' : 'Next part'}</Text>
+            <Text style={styles.nextText}>{isLast ? 'Finish lesson' : 'Next'}</Text>
           </Pressable>
         </View>
       </View>
@@ -169,10 +217,54 @@ const styles = StyleSheet.create({
   },
 
   card: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.card },
-  cardContent: { padding: space.xl, gap: 10, flexGrow: 1 },
+  cardContent: { padding: space.xl, gap: 20, flexGrow: 1 },
   count: { fontFamily: fonts.mono, fontSize: 13, color: colors.textMuted },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 31, letterSpacing: -0.3, color: colors.ink },
-  body: { fontFamily: fonts.body, fontSize: 17, lineHeight: 25, color: colors.textOnPastel },
+  body: { fontFamily: fonts.body, fontSize: 17, lineHeight: 26, color: colors.textOnPastel },
+  lookFor: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: space.xs },
+  lookForLabel: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 13,
+    color: colors.ink,
+    backgroundColor: colors.butter,
+    borderRadius: radius.chip,
+    overflow: 'hidden',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  lookForText: { flex: 1, minWidth: 160, fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 22, color: colors.ink },
+  nickname: {
+    alignSelf: 'flex-start',
+    marginTop: -6,
+    backgroundColor: colors.lilac,
+    borderRadius: radius.chip,
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  paragraphs: { gap: space.md },
+  partList: { gap: space.xs },
+  partListLabel: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.textMuted, marginBottom: 2 },
+  partRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  partNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.butter,
+    textAlign: 'center',
+    lineHeight: 28,
+    overflow: 'hidden',
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  partName: { fontFamily: fonts.bodyMedium, fontSize: 16, color: colors.ink },
+  fact: { backgroundColor: colors.background, borderRadius: radius.small, padding: space.lg, gap: space.xs },
+  factLabel: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.textMuted },
+  factText: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.ink },
   chip: {
     marginTop: 'auto',
     alignSelf: 'flex-start',

@@ -1,0 +1,40 @@
+{
+  "whatTheAppGets": {
+    "id": "1.1",
+    "lessonId": "1.1",
+    "title": "Animal Cell Quiz",
+    "passPercent": 70,
+    "questions": [
+      {
+        "id": 1,
+        "question": "Which part holds the cell’s DNA?",
+        "choices": { "A": "Mitochondria", "B": "Nucleus", "C": "Golgi apparatus", "D": "Cell membrane" }
+      },
+      {
+        "id": 2,
+        "question": "Which part turns food into energy for the cell?",
+        "choices": { "A": "Nucleus", "B": "Golgi apparatus", "C": "Mitochondria", "D": "Cell membrane" }
+      },
+      {
+        "id": 3,
+        "question": "Which part packs proteins and sends them where they’re needed?",
+        "choices": { "A": "Golgi apparatus", "B": "Nucleus", "C": "Mitochondria", "D": "Cell membrane" }
+      }
+    ]
+  },
+  "whatTheAppSends": {
+    "answers": { "1": "B", "2": "C", "3": "A" }
+  },
+  "whatTheAppGetsBack": {
+    "quizId": "1.1",
+    "score": 3,
+    "total": 3,
+    "percentage": 100,
+    "passed": true,
+    "results": [
+      { "questionId": 1, "selected": "B", "correct": "B", "isCorrect": true, "explanation": "The nucleus holds the cell’s DNA." },
+      { "questionId": 2, "selected": "C", "correct": "C", "isCorrect": true, "explanation": "Mitochondria turn food into energy." },
+      { "questionId": 3, "selected": "A", "correct": "A", "isCorrect": true, "explanation": "The Golgi apparatus packs and ships proteins." }
+    ]
+  }
+}

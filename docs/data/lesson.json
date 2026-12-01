@@ -1,0 +1,111 @@
+{
+  "id": "1.1",
+  "sectionId": 1,
+  "title": "Animal Cell",
+  "modelId": 1,
+  "modelUrl": "/models/animal.glb",
+  "quizId": "1.1",
+  "steps": [
+    {
+      "position": 1,
+      "kind": "intro",
+      "part": null,
+      "title": "Meet the animal cell",
+      "nickname": null,
+      "body": "Animal cells are the tiny living pieces that build you, your dog, a fish and even a bee.\n\nEach one takes in food, makes energy, builds what it needs and cleans up after itself. Think of it like a tiny city where every part has a job.",
+      "lookFor": null,
+      "funFact": "Your body is made of about 30 trillion cells, and they all started from just one.",
+      "meshes": []
+    },
+    {
+      "position": 2,
+      "kind": "part",
+      "part": "Cell membrane",
+      "title": "Cell membrane",
+      "nickname": "Like a city wall",
+      "body": "The cell membrane is a thin, bendy skin that wraps around the whole cell.\n\nThink of it like a city wall with gates. It lets food and water in and sends waste out.",
+      "lookFor": "The lilac skin around the whole cell, cut open at the front.",
+      "funFact": "Animal cells have no hard wall, which is why they can bend and change shape.",
+      "meshes": [
+        "CellMembrane"
+      ]
+    },
+    {
+      "position": 3,
+      "kind": "part",
+      "part": "Nucleus",
+      "title": "Nucleus",
+      "nickname": "Like city hall",
+      "body": "The nucleus is the biggest part inside the cell. It holds the DNA: the instructions for everything the cell does.\n\nThink of it like city hall. When the cell needs something built, the nucleus sends out the instructions.",
+      "lookFor": "The big purple ball with a dark spot in the middle.",
+      "funFact": "Stretched out, the DNA in just one of your cells would be about 2 meters long.",
+      "meshes": [
+        "Nucleus",
+        "Nucleolus"
+      ]
+    },
+    {
+      "position": 4,
+      "kind": "part",
+      "part": "Rough ER",
+      "title": "Rough ER",
+      "nickname": "Like a factory",
+      "body": "The rough ER sits right next to the nucleus. It takes the instructions and builds proteins.\n\nProteins are the cell’s tools and building blocks. They do almost every job in your body.",
+      "lookFor": "The blue folded sheets with tiny dots, wrapped around the nucleus.",
+      "funFact": "It’s called “rough” because tiny builders called ribosomes cover it like bumps.",
+      "meshes": [
+        "RoughER"
+      ]
+    },
+    {
+      "position": 5,
+      "kind": "part",
+      "part": "Golgi apparatus",
+      "title": "Golgi apparatus",
+      "nickname": "Like a post office",
+      "body": "The Golgi apparatus gets the new proteins ready to travel.\n\nThink of it like a post office. It sorts them, packs them into tiny bubbles and ships them where they need to go.",
+      "lookFor": "The stack of pink curved sacs.",
+      "funFact": "It’s named after Camillo Golgi, the scientist who first spotted it in 1898.",
+      "meshes": [
+        "Golgi"
+      ]
+    },
+    {
+      "position": 6,
+      "kind": "part",
+      "part": "Mitochondria",
+      "title": "Mitochondria",
+      "nickname": "Like a power plant",
+      "body": "All this building and shipping takes energy. Mitochondria make it.\n\nThink of them like power plants. They turn food into energy the whole cell can use.",
+      "lookFor": "The orange bean shapes with folds inside.",
+      "funFact": "Muscle cells have lots of extra mitochondria because moving takes a lot of energy.",
+      "meshes": [
+        "Mitochondria"
+      ]
+    },
+    {
+      "position": 7,
+      "kind": "part",
+      "part": "Lysosomes",
+      "title": "Lysosomes",
+      "nickname": "Like a recycling center",
+      "body": "Lysosomes break down waste and worn-out parts.\n\nThink of them like a recycling center. The cell reuses what’s inside the old parts.",
+      "lookFor": "The small purple balls floating around.",
+      "funFact": "They’re filled with chemicals strong enough to break down old cell parts.",
+      "meshes": [
+        "Lysosomes"
+      ]
+    },
+    {
+      "position": 8,
+      "kind": "recap",
+      "part": null,
+      "title": "Putting it all together",
+      "nickname": null,
+      "body": "Food comes in through the membrane, and mitochondria turn it into energy.\n\nThe nucleus sends out instructions. The rough ER builds proteins, and the Golgi ships them. Lysosomes clean up.\n\nEvery part needs the others. That teamwork keeps you alive.",
+      "lookFor": "Spin the cell and see if you can spot each part.",
+      "funFact": "Next up: plant cells. They have most of these parts, plus three extras.",
+      "meshes": []
+    }
+  ]
+}

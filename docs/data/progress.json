@@ -1,0 +1,21 @@
+{
+  "userId": null,
+  "lessons": [
+    {
+      "lessonId": "1.1",
+      "status": "completed",
+      "lastStep": 8,
+      "quizScore": 100,
+      "completedAt": "2026-11-19T15:05:00Z",
+      "updatedAt": "2026-11-19T15:05:00Z"
+    },
+    {
+      "lessonId": "1.2",
+      "status": "in_progress",
+      "lastStep": 1,
+      "quizScore": null,
+      "completedAt": null,
+      "updatedAt": "2026-11-19T15:20:00Z"
+    }
+  ]
+}

@@ -18,7 +18,8 @@ export const colors = {
   mint: '#BFEBD3',   // Plant Cell, lesson done
   peach: '#FFD2B8',  // Human Cell, current lesson
   sky: '#C5E3FF',    // 3D viewer stage
-  butter: '#FCEBA5', // Lesson screen
+  butter: '#FCEBA5', // Lesson screen, Fungal Cell
+  rose: '#FAD3DC',   // Archaeal Cell
   progress: '#FF9F6E',
 } as const;
 

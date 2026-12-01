@@ -11,6 +11,23 @@ type Props = { lesson: Lesson; onPress?: () => void };
 export default function LessonRow({ lesson, onPress }: Props) {
   const pct = Math.round((lesson.partsDone / lesson.partsTotal) * 100);
 
+  if (!lesson.steps?.length) {
+    return (
+      <View
+        style={[styles.row, styles.todo, styles.soon]}
+        accessible
+        accessibilityLabel={`Lesson ${lesson.id}, ${lesson.title}, coming soon`}>
+        <View style={[styles.circle, { backgroundColor: colors.background }]}>
+          <Text style={styles.number}>{lesson.id}</Text>
+        </View>
+        <View style={styles.text}>
+          <Text style={styles.meta}>Lesson {lesson.id} · coming soon</Text>
+          <Text style={styles.title}>{lesson.title}</Text>
+        </View>
+      </View>
+    );
+  }
+
   if (lesson.status === 'todo') {
     return (
       <Pressable
@@ -81,4 +98,5 @@ const styles = StyleSheet.create({
   pct: { fontFamily: fonts.mono, fontSize: 14, color: colors.ink },
   start: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.ink },
   pressed: { opacity: 0.85 },
+  soon: { opacity: 0.55 },
 });

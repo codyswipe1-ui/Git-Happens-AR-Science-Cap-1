@@ -1,5 +1,6 @@
 // Sample data until the back end has a /models endpoint.
-// Delete this file once getCellModels() in src/api.ts calls the real API.
+// Section 1 · Types of Cells: the same 6 cells as the lessons.
+// A model without modelUrl isn't built yet and shows as "Coming soon".
 import { CellModel } from '@/api/types';
 
 export const CELL_MODELS: CellModel[] = [
@@ -10,7 +11,7 @@ export const CELL_MODELS: CellModel[] = [
     modelType: 'animal',
     level: 'Beginner',
     description: 'The building block of animals, including you.',
-    partsCount: 8,
+    partsCount: 12,
     sceneId: '877e0989-706e-49be-99c7-e17073f20c18',
     quizId: 'animal-cell',
   },
@@ -19,26 +20,44 @@ export const CELL_MODELS: CellModel[] = [
     name: 'Plant Cell',
     modelUrl: 'plant',
     modelType: 'plant',
-    level: 'Intermediate',
+    level: 'Beginner',
     description: 'Has a cell wall, chloroplasts and a big central vacuole.',
-    partsCount: 12,
+    partsCount: 10,
   },
   {
     id: 3,
-    name: 'Human Eukaryotic Cell',
-    modelType: 'animal',
-    level: 'Intermediate',
-    description: 'Explore a human cell and its main components.',
-    partsCount: 8,
-    modelUrl: 'human',
+    name: 'Bacterial Cell',
+    modelUrl: 'bacterial',
+    modelType: 'bacterial',
+    level: 'Beginner',
+    description: 'A tiny cell with no nucleus that can swim with its tail.',
+    partsCount: 11,
   },
   {
     id: 4,
-    name: 'Aminat Cell',
-    modelType: 'animal',
-    level: 'Advanced',
-    description: 'Explore Aminat cell and get creepy.',
-    partsCount: 0,
-    modelUrl: 'human',
+    name: 'Fungal Cell',
+    modelUrl: 'fungal',
+    modelType: 'fungal',
+    level: 'Beginner',
+    description: 'A yeast cell growing a new baby cell called a bud.',
+    partsCount: 14,
+  },
+  {
+    id: 5,
+    name: 'Protist Cell',
+    modelType: 'protist',
+    level: 'Beginner',
+    description: 'A paramecium, a one-celled pond swimmer covered in tiny hairs.',
+    modelUrl: 'protist',
+    partsCount: 15,
+  },
+  {
+    id: 6,
+    name: 'Archaeal Cell',
+    modelType: 'archaeal',
+    level: 'Beginner',
+    description: 'Tiny cells that look like bacteria but can live in boiling hot springs.',
+    modelUrl: 'archaeal',
+    partsCount: 9,
   },
 ];

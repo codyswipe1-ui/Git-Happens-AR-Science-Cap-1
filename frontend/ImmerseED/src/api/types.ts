@@ -5,12 +5,12 @@
 export type CellModel = {
   id: number;
   name: string;
-  modelType: 'animal' | 'plant' | 'bacteria' | 'specialized';
+  modelType: 'animal' | 'plant' | 'bacterial' | 'fungal' | 'protist' | 'archaeal' | 'specialized';
   level: 'Beginner' | 'Intermediate' | 'Advanced';
   description: string;
   partsCount: number;
   sceneId?: string;  // ReactVision Studio scene (phone AR)
-  modelUrl?: 'animal' | 'plant' | 'human'; // Local GLB key in public/models
+  modelUrl?: 'animal' | 'plant' | 'human' | 'bacterial' | 'fungal' | 'protist' | 'archaeal'; // Local GLB key in public/models
   quizId?: string;   // matches a quiz on the back end, e.g. 'animal-cell'
   locked?: boolean;
 };
@@ -23,11 +23,19 @@ export type CellPart = {
 };
 
 // One step of a lesson: one cell part, explained.
+// A lesson is a short story: an intro, each part up close, then a wrap-up.
+//   intro – what this cell is, plus a list of the parts we're about to explore (built from the part steps)
+//   part  – one part up close (the default)
+//   recap – how all the parts work together
 export type LessonStep = {
-  part: string;     // name shown on the model, e.g. 'Nucleus'
-  title: string;    // short, friendly heading, e.g. 'The control center'
-  body: string;     // the explanation
-  meshes: string[]; // the pieces of the 3D model this step is about (for highlighting later)
+  kind?: 'intro' | 'part' | 'recap';
+  part: string;       // name shown on the model, e.g. 'Nucleus' (empty on intro and recap)
+  title: string;      // the heading: the real part name, e.g. 'Mitochondria'
+  nickname?: string;  // a friendly comparison shown under the title, e.g. 'Like a power plant'
+  body: string;       // the explanation. Separate short paragraphs with a blank line.
+  lookFor?: string;   // where to find it on the model
+  funFact?: string;   // one surprising, true fact
+  meshes: string[];   // the pieces of the 3D model this step is about (they pulse on screen)
 };
 
 // A section of the course, e.g. Section 1 · Types of Cells. Teachers open sections.

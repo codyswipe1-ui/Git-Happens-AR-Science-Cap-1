@@ -13,9 +13,9 @@ import ARView from '@/components/ar-view';
 import CellViewer from '@/components/cell-viewer';
 import { colors, fonts, radius, size, space } from '@/constants/design';
 
+// Done exploring: always go to the dashboard.
 function goBack() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/library');
+  router.navigate('/dashboard');
 }
 
 export default function ModelScreen() {
@@ -116,6 +116,7 @@ export default function ModelScreen() {
               model={model.modelUrl}
               meshes={part?.meshes ?? []}
               label={part?.name}
+              parts={parts}
               onTapMeshes={onTapMeshes}
             />
           ) : Platform.OS === 'web' ? (
@@ -188,7 +189,7 @@ export default function ModelScreen() {
 
 function BackButton() {
   return (
-    <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" style={styles.round}>
+    <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back to dashboard" style={styles.round}>
       <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={colors.ink} size={20} />
     </Pressable>
   );

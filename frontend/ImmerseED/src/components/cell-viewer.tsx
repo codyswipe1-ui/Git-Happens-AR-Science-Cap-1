@@ -7,6 +7,8 @@ type Props = {
   meshes: string[];
   label?: string;
   hint?: boolean;
+  explore?: boolean;
+  parts?: { name: string; meshes: string[] }[];
   onTapMeshes?: (names: string[]) => void;
 };
 

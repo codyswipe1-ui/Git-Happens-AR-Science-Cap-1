@@ -8,9 +8,11 @@
   html, body { height: 100%; margin: 0; background: transparent; font-family: system-ui, sans-serif; color: #15151A; overflow: hidden; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 15px; color: #3E3F4A; pointer-events: none; }
-  #ring { position: absolute; left: 0; top: 0; display: none; border: 3px solid #15151A; border-radius: 50%; box-sizing: border-box; box-shadow: 0 0 0 4px rgba(255,255,255,.75); pointer-events: none; }
   #tag { position: absolute; left: 0; top: 0; display: none; background: #15151A; color: #FFFFFF; font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
   #hint { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.85); font-size: 13px; font-weight: 500; padding: 6px 10px; border-radius: 999px; pointer-events: none; }
+  #inside { position: absolute; right: 10px; top: 10px; display: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #15151A; color: #FFFFFF; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+  #gaze { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; background: rgba(255,255,255,.92); color: #15151A; font-size: 14px; font-weight: 600; padding: 7px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid rgba(255,255,255,.9); border-radius: 50%; box-shadow: 0 0 0 1px rgba(21,21,26,.35); display: none; pointer-events: none; }
   #reset { position: absolute; right: 10px; bottom: 8px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 </style>
 <script type="importmap">
@@ -22,24 +24,29 @@
 </head>
 <body>
 <div id="status" role="status">Loading the cell…</div>
-<div id="ring" aria-hidden="true"></div>
 <span id="tag" aria-hidden="true"></span>
 <span id="hint">Tap a part · drag to spin</span>
+<button id="inside" type="button">Step inside</button>
+<span id="crosshair" aria-hidden="true"></span>
+<span id="gaze" role="status"></span>
 <button id="reset" type="button" aria-label="Reset view">
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#15151A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
 </button>
 <script type="module">
 // One 3D cell viewer for the whole app (Explore the model + Lessons).
-// The app says which part to highlight:  postMessage({ type: 'focus', meshes: ['Golgi'], label: 'Golgi apparatus' })
+// The app says which part to show (it pulses, and the camera glides to it):  postMessage({ type: 'focus', meshes: ['Golgi'], label: 'Golgi apparatus' })
 // When the student taps the model, this page tells the app: { type: 'tap', meshes: [names of what was hit] }
 // Part names are matched by how they start, e.g. 'Golgi' matches 'Golgi_Golgi_0'.
 const $ = (id) => document.getElementById(id);
-const status = $('status'), ring = $('ring'), tag = $('tag');
+const status = $('status'), tag = $('tag');
 const params = new URLSearchParams(location.search);
 const modelName = params.get('model') || 'human';
 let focus = (params.get('focus') || '').split(',').filter(Boolean);
 let label = params.get('label') || '';
 if (params.get('hint') === '0') $('hint').style.display = 'none';
+// "Step inside" (first-person view inside the cell) is switched off for now and saved for the AR version.
+// Add explore=1 to the address to turn it back on.
+const exploreMode = params.get('explore') === '1';
 
 try {
   const THREE = await import('three');
@@ -84,6 +91,7 @@ try {
 
   // Move the camera back just far enough to fit the whole cell, from slightly above.
   const viewDir = new THREE.Vector3(0, 0.35, 1).normalize();
+  let homeDistance = 1; // how far the camera sits to show the whole cell
   function frameCamera() {
     const half = THREE.MathUtils.degToRad(camera.fov / 2);
     const fitHeight = (radius * 0.9) / Math.tan(half);
@@ -93,45 +101,67 @@ try {
     camera.far = distance * 10;
     camera.updateProjectionMatrix();
     controls.target.set(0, 0, 0);
-    controls.minDistance = distance * 0.35;
+    homeDistance = distance;
+    controls.minDistance = distance * 0.2; // students can zoom in close
     controls.maxDistance = distance * 2.5;
     controls.update();
   }
   frameCamera();
-  $('reset').onclick = frameCamera;
 
-  // Every piece gets its own material, so making one glow doesn't change the others.
+  // ---- Pieces ----
+  // Every piece gets its own material, so making one pulse doesn't change the others.
+  // Each material also gets a tiny shader add-on: `uPuff` pushes every point of the piece
+  // outward along its surface, so the part swells and shrinks in place ("this is me!").
   const meshes = [];
+  const puffSize = radius * 0.015; // how far a part swells at its biggest
+  const warm = new THREE.Color(0xff7a4d);
   root.traverse((obj) => {
     if (!obj.isMesh) return;
-    obj.material = obj.material.clone();
-    obj.userData.emissive = obj.material.emissive?.clone();
+    const mat = obj.material.clone();
+    const puff = { value: 0 };
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uPuff = puff;
+      shader.vertexShader = 'uniform float uPuff;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  transformed += normalize(objectNormal) * uPuff;',
+      );
+    };
+    mat.customProgramCacheKey = () => 'puff';
+    mat.side = THREE.DoubleSide; // walls look solid from inside too
+    obj.material = mat;
+    const scale = obj.getWorldScale(new THREE.Vector3()).x || 1;
+    obj.userData = {
+      puff,
+      perUnit: 1 / scale, // the shader works in the piece's own units
+      emissive: mat.emissive ? mat.emissive.clone() : null,
+      emissiveIntensity: mat.emissiveIntensity ?? 1,
+      glow: (mat.color ? mat.color.clone() : new THREE.Color(1, 1, 1)).lerp(warm, 0.45), // its own color, warmed up
+    };
     meshes.push(obj);
   });
 
-  // Points spread over the highlighted part (in 3D). Each frame they're projected onto
-  // the screen to work out where to draw the circle.
-  let samples = [];
-  const glow = new THREE.Color(0xff9f6e);
+  // A piece's own name plus the names of the groups it sits in (e.g. Chloroplast_01 → Chloroplasts → PlantCell).
+  const namesOf = (obj) => { const out = []; for (let o = obj; o && o !== root; o = o.parent) if (o.name) out.push(o.name); return out; };
+
+  // ---- Focus: which part the lesson or the student picked ----
+  let focused = [];   // every piece of the part (all chloroplasts pulse together)
+  let piece = [];     // points on the ONE copy nearest the camera: the camera flies to it, the label sits on it
 
   function apply() {
-    samples = [];
+    focused = meshes.filter((m) => focus.some((name) => namesOf(m).some((n) => n.startsWith(name))));
     for (const m of meshes) {
-      const on = focus.some((name) => m.name.startsWith(name));
-      if (m.material.emissive) {
-        m.material.emissive.copy(on ? glow : m.userData.emissive);
-        m.material.emissiveIntensity = on ? 0.35 : 1;
-      }
-      if (!on) continue;
+      m.userData.puff.value = 0;
+      if (m.userData.emissive) { m.material.emissive.copy(m.userData.emissive); m.material.emissiveIntensity = m.userData.emissiveIntensity; }
+    }
+    const points = [];
+    for (const m of focused) {
       const pos = m.geometry.attributes.position;
       const step = Math.max(1, Math.floor(pos.count / 400));
-      for (let i = 0; i < pos.count; i += step) {
-        samples.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
-      }
+      for (let i = 0; i < pos.count; i += step) points.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
     }
-    samples = nearestPiece(samples);
+    piece = nearestPiece(points);
     tag.textContent = label;
-    shown = false;
+    if (inside) floatTo(piece); else flyTo(piece);
   }
 
   // Some parts are many separate copies (like mitochondria). Keep only the copy closest
@@ -152,51 +182,250 @@ try {
     return points.filter((_, i) => keep.has(i));
   }
 
+  // Friendly part names from the app, e.g. { name: 'Rough ER', meshes: ['RoughER'] }.
+  let partsList = [];
+  const partNameOf = (obj) => {
+    const names = namesOf(obj);
+    return partsList.find((pt) => pt.meshes.some((m) => names.some((n) => n.startsWith(m))))?.name;
+  };
+
   window.addEventListener('message', (e) => {
+    if (e.data?.type === 'parts') { partsList = e.data.parts || []; return; }
     if (e.data?.type !== 'focus') return;
     focus = e.data.meshes || [];
     label = e.data.label || '';
     apply();
   });
 
-  // ---- The highlight circle ----
-  function bounds(pts) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  // ---- Camera: glide to a close-up of the part ----
+  let fly = null; // { fromPos, toPos, fromTarget, toTarget, t, seconds, endTarget }
+  let inside = false; // true while the student is inside the cell
+  const home = { pos: camera.position.clone(), target: new THREE.Vector3() };
+  // Glide the camera to toPos while turning to face toTarget. Inside the cell, endTarget is a
+  // point just in front of the camera, so dragging afterwards turns your head instead of orbiting.
+  function startFly(toPos, toTarget, seconds = 0.9, endTarget = null) {
+    fly = { fromPos: camera.position.clone(), toPos, fromTarget: controls.target.clone(), toTarget, t: 0, seconds, endTarget };
   }
-  let shown = false, cx = 0, cy = 0, cs = 0;
-  const p = new THREE.Vector3();
-
-  function updateRing() {
-    const [w, h] = size();
-    const pts = [];
-    for (const s of samples) {
-      p.copy(s).project(camera); // -1..1 on screen
-      if (p.z < 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) pts.push([((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h, p.z]);
+  // Models are cut open in different places (the plant cell at the top, the human cell at the front),
+  // so try 9 camera angles and keep the one that sees the most of the part without anything
+  // solid in the way. See-through pieces (vacuole, cytoplasm) don't count as blocking.
+  const sightRay = new THREE.Raycaster();
+  const deg = THREE.MathUtils.degToRad;
+  const ANGLES = [[35, 0], [20, 0], [55, 0], [35, -35], [35, 35], [20, -35], [20, 35], [55, -35], [55, 35]]; // [up, sideways], best first
+  function clearestView(center, points, distance) {
+    const solid = meshes.filter((m) => !(m.material.transparent && m.material.opacity < 0.9));
+    const checks = [center, ...points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 8)) === 0).slice(0, 8)];
+    let best = null, bestSeen = -1;
+    for (const [up, side] of ANGLES) {
+      const d = new THREE.Vector3(Math.sin(deg(side)) * Math.cos(deg(up)), Math.sin(deg(up)), Math.cos(deg(side)) * Math.cos(deg(up)));
+      const eye = center.clone().addScaledVector(d, distance);
+      let seen = 0;
+      for (const target of checks) {
+        sightRay.set(eye, target.clone().sub(eye).normalize());
+        const hit = sightRay.intersectObjects(solid, false)[0];
+        if (hit && focused.includes(hit.object)) seen++;
+      }
+      if (seen > bestSeen) { bestSeen = seen; best = d; } // ties keep the earlier, nicer angle
     }
-    if (!pts.length) { ring.style.display = tag.style.display = 'none'; shown = false; return; }
+    return best;
+  }
 
-    const small = Math.min(w, h);
-    const b = bounds(pts);
-    const tx = b.x + b.w / 2, ty = b.y + b.h / 2;
-    const ts = Math.min(Math.max(Math.max(b.w, b.h) + 24, 44), small * 0.9);
+  function flyTo(points) {
+    if (!points.length) { startFly(home.pos.clone(), home.target.clone()); return; }
+    // Big parts (the membrane, the wall, the vacuole) cover the whole cell. Instead of backing
+    // out to fit all of it, go to the stretch of it nearest the camera.
+    let pts = points;
+    const whole = new THREE.Box3().setFromPoints(points);
+    const big = whole.getSize(new THREE.Vector3()).length() / 2 > radius * 0.3;
+    if (big) {
+      const anchor = points.reduce((a, q) => (q.distanceTo(camera.position) < a.distanceTo(camera.position) ? q : a));
+      pts = points.filter((q) => q.distanceTo(anchor) < radius * 0.3);
+    }
+    const b = new THREE.Box3().setFromPoints(pts);
+    const center = b.getCenter(new THREE.Vector3());
+    if (big) center.multiplyScalar(0.5); // aim halfway to the cell's middle, so the cell fills the view too
+    const partRadius = b.getSize(new THREE.Vector3()).length() / 2;
+    const half = THREE.MathUtils.degToRad(camera.fov / 2);
+    // Always a close-up, never zoomed out: the camera ends between 28% and 55% of the
+    // whole-cell distance. Big parts stop at 55% so you still see what they wrap around.
+    const distance = big
+      ? homeDistance * 0.55
+      : THREE.MathUtils.clamp((partRadius * 2.4) / Math.tan(half), homeDistance * 0.28, homeDistance * 0.55);
+    const dir = clearestView(center, pts, distance);
+    startFly(center.clone().add(dir.multiplyScalar(distance)), center);
+  }
+  controls.addEventListener('start', () => { // the student grabbed the view: stop gliding
+    if (fly && inside) lookFrom(camera.position, fly.toTarget);
+    fly = null;
+  });
+  // For testing in the browser console: jump to the end of a glide.
+  window.cellDebug = { endGlide: () => { if (fly) { camera.position.copy(fly.toPos); controls.target.copy(fly.endTarget ?? fly.toTarget); fly = null; } } };
+  $('reset').onclick = () => (inside ? enterInside() : startFly(home.pos.clone(), home.target.clone()));
 
-    // Glide toward the new spot instead of jumping.
-    if (!shown) { cx = tx; cy = ty; cs = ts; shown = true; }
-    else { cx += (tx - cx) * 0.25; cy += (ty - cy) * 0.25; cs += (ts - cs) * 0.25; }
+  // ---- Step inside ----
+  // Inside, the camera stands at a point and turns like a head: its orbit target sits just in front of it.
+  const eye = radius * 0.004;
+  const lookFrom = (pos, at) => { controls.target.copy(pos).addScaledVector(at.clone().sub(pos).normalize(), eye); };
 
-    ring.style.display = 'block';
-    ring.style.width = ring.style.height = `${cs}px`;
-    ring.style.transform = `translate(${cx - cs / 2}px, ${cy - cs / 2}px)`;
+  // Pick where to stand inside the cell and what to look at. Try spots on a grid through the cell
+  // and keep the one that sees the nucleus from the farthest away, with nothing in between.
+  // (No nucleus in sight from anywhere? Then the spot with the longest clear view across the cell.)
+  let insideView = null; // { spot, look }
+  function chooseInsideView() {
+    const pts = [];
+    for (const m of meshes) {
+      const pos = m.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 1500));
+      for (let i = 0; i < pos.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+    }
+    const size = box.getSize(new THREE.Vector3());
+    // Cast rays in 6 directions from a spot:
+    //  - inside the cell = at least 5 of them hit something (one side may be cut open);
+    //  - inside a part (like the hollow nucleus) = 4+ hit that same part. The cell's outer
+    //    shell (membrane or wall, as big as the cell itself) doesn't count as "a part" here.
+    const solid = meshes.filter((m) => !(m.material.transparent && m.material.opacity < 0.9));
+    const ray = new THREE.Raycaster();
+    const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map((d) => new THREE.Vector3(...d));
+    const cellVolume = size.x * size.y * size.z;
+    const shell = new Set();
+    for (const m of meshes) {
+      const bs = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+      if (bs.x * bs.y * bs.z > cellVolume * 0.5) shell.add(namesOf(m).at(-1));
+    }
+    const goodSpot = (c) => {
+      const tally = new Map();
+      let hits = 0;
+      for (const d of DIRS) {
+        ray.set(c, d);
+        const hit = ray.intersectObjects(solid, false)[0];
+        if (!hit) continue;
+        hits++;
+        const part = namesOf(hit.object).at(-1); // its top group, e.g. Nucleus
+        if (!shell.has(part)) tally.set(part, (tally.get(part) ?? 0) + 1);
+      }
+      if (hits < 5 || Math.max(0, ...tally.values()) >= 4) return false; // outside the cell, or inside a part
+      let gap = Infinity;
+      for (const q of pts) gap = Math.min(gap, c.distanceTo(q));
+      return gap > radius * 0.03; // not squeezed against a surface
+    };
+    const isNucleus = (obj) => namesOf(obj).some((n) => n.startsWith('Nucleus') || n.startsWith('Nucleolus'));
+    const nucleus = firstLook();
+    let best = null, bestScore = -1;
+    for (let ix = -4; ix <= 4; ix++) for (let iy = -4; iy <= 4; iy++) for (let iz = -2; iz <= 2; iz++) {
+      const c = new THREE.Vector3((ix / 4) * size.x * 0.4, (iy / 4) * size.y * 0.4, (iz / 2) * size.z * 0.35);
+      if (!goodSpot(c)) continue;
+      // Score 1: how far away the nucleus is, if we can see it straight ahead.
+      ray.set(c, nucleus.clone().sub(c).normalize());
+      const hit = ray.intersectObjects(solid, false)[0];
+      if (hit && isNucleus(hit.object) && hit.distance > bestScore) { bestScore = hit.distance; best = { spot: c, look: nucleus.clone() }; }
+    }
+    if (best) return best;
+    // Fallback: the longest clear view from any good spot.
+    for (let ix = -4; ix <= 4; ix++) for (let iy = -4; iy <= 4; iy++) for (let iz = -2; iz <= 2; iz++) {
+      const c = new THREE.Vector3((ix / 4) * size.x * 0.4, (iy / 4) * size.y * 0.4, (iz / 2) * size.z * 0.35);
+      if (!goodSpot(c)) continue;
+      for (const d of DIRS) {
+        ray.set(c, d);
+        const hit = ray.intersectObjects(solid, false)[0];
+        if (hit && hit.distance > bestScore) { bestScore = hit.distance; best = { spot: c, look: hit.point.clone() }; }
+      }
+    }
+    return best ?? { spot: new THREE.Vector3(), look: nucleus };
+  }
+  // The nucleus's middle if there is one, otherwise the middle of the cell.
+  function firstLook() {
+    const nucleus = meshes.filter((m) => namesOf(m).some((n) => n.startsWith('Nucleus')));
+    if (!nucleus.length) return new THREE.Vector3();
+    const b = new THREE.Box3(); nucleus.forEach((m) => b.expandByObject(m));
+    return b.getCenter(new THREE.Vector3());
+  }
 
-    if (!label) { tag.style.display = 'none'; return; }
+  function setInside(on) {
+    inside = on;
+    controls.enableZoom = !on;
+    controls.rotateSpeed = on ? -0.35 : 1; // inside: drag the world, like turning your head
+    controls.minDistance = on ? 0 : homeDistance * 0.2;
+    controls.maxDistance = on ? Infinity : homeDistance * 2.5;
+    camera.near = on ? radius * 0.002 : homeDistance / 100;
+    camera.updateProjectionMatrix();
+    $('inside').textContent = on ? 'Step outside' : 'Step inside';
+    $('hint').textContent = on ? 'Drag to look around · tap a part' : 'Tap a part · drag to spin';
+    $('crosshair').style.display = on ? 'block' : 'none';
+    $('hint').style.display = on || params.get('hint') === '0' ? 'none' : 'block';
+    $('gaze').style.display = on ? 'block' : 'none';
+    $('gaze').textContent = 'Drag to look around';
+  }
+  function enterInside() {
+    insideView ??= chooseInsideView();
+    const { spot, look } = insideView;
+    setInside(true);
+    startFly(spot.clone(), look.clone(), 1.8, spot.clone().addScaledVector(look.clone().sub(spot).normalize(), eye));
+  }
+  function leaveInside() {
+    setInside(false);
+    startFly(home.pos.clone(), home.target.clone(), 1.4);
+  }
+  // Float toward a part while inside. Parts can wrap around others (the rough ER hugs the nucleus),
+  // so aim at the NEAREST bit of the part, not its middle, and stop a comfortable distance from it.
+  // If you're already too close, back up along the same line (but not through a wall).
+  const backRay = new THREE.Raycaster();
+  function floatTo(points) {
+    if (!points.length) return;
+    const near = points.reduce((a, q) => (q.distanceTo(camera.position) < a.distanceTo(camera.position) ? q : a));
+    const keep = radius * 0.1;
+    let dir = near.clone().sub(camera.position);
+    if (dir.lengthSq() < 1e-9) dir = new THREE.Vector3(0, 0, -1);
+    dir.normalize();
+    let stop = near.clone().addScaledVector(dir, -keep);
+    const backing = near.distanceTo(camera.position) < keep;
+    if (backing) {
+      backRay.set(camera.position, dir.clone().negate());
+      const wall = backRay.intersectObjects(meshes, false)[0];
+      const room = wall ? Math.max(0, wall.distance - radius * 0.02) : Infinity;
+      const need = keep - near.distanceTo(camera.position);
+      stop = camera.position.clone().addScaledVector(dir, -Math.min(need, room));
+    }
+    startFly(stop, near.clone(), 1.4, stop.clone().addScaledVector(near.clone().sub(stop).normalize(), eye));
+  }
+  window.cellDebug.info = () => {
+    const n = firstLook(); const r = (v) => v.toArray().map((x) => +x.toFixed(2));
+    const nb = new THREE.Box3(); meshes.filter((m) => namesOf(m).some((x) => x.startsWith('Nucleus'))).forEach((m) => nb.expandByObject(m));
+    return { radius: +radius.toFixed(2), spot: insideView && r(insideView.spot), look: insideView && r(insideView.look), cam: r(camera.position), nucleusCenter: r(n), nucleusBox: [r(nb.min), r(nb.max)], cellBox: [r(new THREE.Box3().setFromObject(root).min), r(new THREE.Box3().setFromObject(root).max)] };
+  };
+  if (exploreMode) {
+    // Work out where to stand inside while the student is still looking at the outside,
+    // so "Step inside" starts right away.
+    setTimeout(() => { insideView ??= chooseInsideView(); }, 1200);
+    $('inside').style.display = 'block';
+    $('inside').onclick = () => (inside ? leaveInside() : enterInside());
+  }
+
+  // "You're looking at…": what's in the middle of the view, a few times a second.
+  const gazeRay = new THREE.Raycaster();
+  let gazeTick = 0;
+  function updateGaze() {
+    if (!inside || ++gazeTick % 12) return;
+    gazeRay.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const hit = gazeRay.intersectObjects(meshes, false).find((h) => partNameOf(h.object));
+    const name = hit && partNameOf(hit.object);
+    $('gaze').textContent = name ? `Looking at: ${name}` : 'Drag to look around';
+  }
+
+  // ---- The name label, floating just above the part ----
+  const p = new THREE.Vector3();
+  function updateTag() {
+    if (inside || !label || !piece.length) { tag.style.display = 'none'; return; } // inside, the bottom label does this job
+    const b = new THREE.Box3().setFromPoints(piece);
+    p.copy(b.getCenter(new THREE.Vector3()));
+    p.y = b.max.y; // the top of the part
+    p.project(camera);
+    if (p.z > 1) { tag.style.display = 'none'; return; }
+    const [w, h] = size();
     tag.style.display = 'block';
     const tw = tag.offsetWidth;
-    const lx = Math.min(Math.max(cx - tw / 2, 8), w - tw - 8);
-    let ly = cy - cs / 2 - 34;
-    if (ly < 8) ly = Math.min(cy + cs / 2 + 8, h - 34);
-    tag.style.transform = `translate(${lx}px, ${ly}px)`;
+    const x = Math.min(Math.max(((p.x + 1) / 2) * w - tw / 2, 8), w - tw - 8);
+    const y = Math.min(Math.max(((1 - p.y) / 2) * h - 40, 8), h - 40);
+    tag.style.transform = `translate(${x}px, ${y}px)`;
   }
 
   // ---- Tap a part (a click that isn't a drag) ----
@@ -210,17 +439,39 @@ try {
     if (moved > 6) return;
     const [w, h] = size();
     raycaster.setFromCamera(new THREE.Vector2((e.clientX / w) * 2 - 1, -(e.clientY / h) * 2 + 1), camera);
-    const names = [...new Set(raycaster.intersectObjects(meshes, false).map((hit) => hit.object.name))];
+    const names = [...new Set(raycaster.intersectObjects(meshes, false).flatMap((hit) => namesOf(hit.object)))];
     if (names.length) window.parent.postMessage({ type: 'tap', meshes: names }, '*');
   });
 
   apply();
   status.style.display = 'none';
+  window.parent.postMessage({ type: 'ready' }, '*');
 
+  const clock = new THREE.Clock();
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
   renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    // Pulse: swell and glow, then shrink back, about once a second.
+    const beat = (Math.sin(clock.elapsedTime * Math.PI * 1.6) + 1) / 2; // 0 → 1 → 0
+    for (const m of focused) {
+      m.userData.puff.value = puffSize * beat * m.userData.perUnit;
+      if (m.userData.emissive) { m.material.emissive.copy(m.userData.glow).multiplyScalar(0.15 + 0.45 * beat); m.material.emissiveIntensity = 1; }
+    }
+
+    // Glide the camera (slow at both ends).
+    if (fly) {
+      fly.t = Math.min(fly.t + dt / fly.seconds, 1);
+      const k = ease(fly.t);
+      camera.position.lerpVectors(fly.fromPos, fly.toPos, k);
+      controls.target.lerpVectors(fly.fromTarget, fly.toTarget, k);
+      if (fly.t === 1) { if (fly.endTarget) controls.target.copy(fly.endTarget); fly = null; }
+    }
+
     controls.update();
     renderer.render(scene, camera);
-    updateRing();
+    updateTag();
+    updateGaze();
   });
 } catch (err) {
   console.error(err);
